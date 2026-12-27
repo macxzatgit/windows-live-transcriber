@@ -1,0 +1,12 @@
+# Virtual environment
+.venv/
+
+# Large model files (do not commit)
+*.gguf
+
+# Generated output
+transcript.txt
+
+# Python bytecode
+__pycache__/
+*.pyc
