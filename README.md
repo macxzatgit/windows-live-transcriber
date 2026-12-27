@@ -109,3 +109,9 @@ Other notes:
 - `transcript.txt` is overwritten at the start of every run.
 - The model file and `.venv/` are gitignored — they're large and machine-specific, so clone, run Setup, and you're ready.
 - Model license: Apache 2.0 (Cohere).
+
+## Support
+
+If this project saves you time, consider buying me a coffee:
+
+[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://buymeacoffee.com/deanslist1x)
