@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 # One-file build: produces a single dist\WindowsLiveTranscriber.exe.
-# The model (cohere-transcribe-2.0-nano-Q8_0.gguf) must sit next to the EXE.
+# The model (cohere-transcribe-2.0-nano-Q8_0.gguf) must sit next to the EXE
+# (build-exes.ps1 links/copies it there after building).
 #
 # Trade-off vs the folder build (WindowsLiveTranscriber.spec): a one-file EXE
 # unpacks its ~175 MB of dependencies to a temp folder on every launch, so

@@ -4,11 +4,13 @@ Run from the project root:
     .\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v
 """
 
+import io
 import os
 import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
@@ -191,6 +193,59 @@ class AppDirTests(unittest.TestCase):
         with mock.patch.object(sys, "frozen", True, create=True), \
                 mock.patch.object(sys, "executable", exe):
             self.assertEqual(app.get_app_dir(), r"C:\portable")
+
+
+class ErrorHandlingTests(unittest.TestCase):
+    def test_pause_if_frozen_skips_dev_mode(self):
+        with mock.patch("builtins.input") as fake_input:
+            app.pause_if_frozen()
+        fake_input.assert_not_called()
+
+    def test_pause_if_frozen_waits_in_tty(self):
+        tty = mock.Mock()
+        tty.isatty.return_value = True
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "stdin", tty), \
+                mock.patch("builtins.input", return_value="") as fake_input:
+            app.pause_if_frozen()
+        fake_input.assert_called_once_with("Press Enter to exit...")
+
+    def test_pause_if_frozen_skips_when_stdin_redirected(self):
+        pipe = mock.Mock()
+        pipe.isatty.return_value = False
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "stdin", pipe), \
+                mock.patch("builtins.input") as fake_input:
+            app.pause_if_frozen()
+        fake_input.assert_not_called()
+
+    def test_existing_model_passes(self):
+        app.ensure_model_exists(os.path.join(PROJECT_ROOT, "live_system_audio.py"))
+
+    def test_missing_model_exits_with_message(self):
+        missing = os.path.join(PROJECT_ROOT, "no-such-model.gguf")
+        self.assertFalse(os.path.exists(missing))
+        err = io.StringIO()
+        with redirect_stderr(err), \
+                mock.patch("builtins.input") as fake_input:
+            with self.assertRaises(SystemExit) as ctx:
+                app.ensure_model_exists(missing)
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertIn("Model file not found", err.getvalue())
+        self.assertIn(app.MODEL_FILENAME, err.getvalue())
+        fake_input.assert_not_called()
+
+    def test_missing_model_pauses_in_frozen_tty(self):
+        missing = os.path.join(PROJECT_ROOT, "no-such-model.gguf")
+        tty = mock.Mock()
+        tty.isatty.return_value = True
+        with redirect_stderr(io.StringIO()), \
+                mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "stdin", tty), \
+                mock.patch("builtins.input", return_value="") as fake_input:
+            with self.assertRaises(SystemExit):
+                app.ensure_model_exists(missing)
+        fake_input.assert_called_once_with("Press Enter to exit...")
 
 
 if __name__ == "__main__":

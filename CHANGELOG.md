@@ -19,8 +19,17 @@
 - Existing timestamped transcripts are never overwritten when two runs start in
   the same second (`-2`, `-3`, … suffix is used).
 
+- The frozen EXE now checks for the model before loading the native
+  library, shows a clear error and waits for Enter when double-clicked
+  (`Press Enter to exit...`) instead of silently closing the console window;
+  unexpected errors in a double-clicked EXE also keep the window open.
+
 ### Added
 
+- `build-exes.ps1`: builds both EXE variants and places the model beside each
+  output (hardlink, or copy if hardlinking fails) so
+  `dist\WindowsLiveTranscriber.exe` and `dist\WindowsLiveTranscriber\` run
+  as-is without duplicating the 500 MB model.
 - Committed unit test suite (`tests/test_live_transcriber.py`, stdlib
   `unittest`, no model/GPU/audio device required).
 - `CHANGELOG.md`.

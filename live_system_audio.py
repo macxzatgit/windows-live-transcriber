@@ -22,6 +22,7 @@ import signal
 import sys
 import threading
 import time
+import traceback
 from datetime import datetime
 
 import numpy as np
@@ -45,6 +46,31 @@ def get_app_dir():
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
+
+
+def pause_if_frozen():
+    """Keep a double-clicked EXE's console open so errors aren't missed."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        if sys.stdin is not None and sys.stdin.isatty():
+            input("Press Enter to exit...")
+    except (EOFError, OSError):
+        pass
+
+
+def ensure_model_exists(model_path):
+    """Exit with a clear, visible message when the model file is missing."""
+    if os.path.isfile(model_path):
+        return
+    print(
+        f"Model file not found: {model_path}\n"
+        f"Place {MODEL_FILENAME} in the same folder as the app.",
+        file=sys.stderr,
+        flush=True,
+    )
+    pause_if_frozen()
+    sys.exit(1)
 
 
 class TranscriptWriter:
@@ -140,7 +166,6 @@ def main():
     # Must run before transcribe_cpp is imported (it reads this at load time).
     # Device 1 is the discrete GPU; override via the environment if needed.
     os.environ.setdefault("GGML_VK_VISIBLE_DEVICES", "1")
-    import transcribe_cpp
 
     parser = argparse.ArgumentParser(description="Live system-audio transcriber")
     parser.add_argument("--style", choices=["clean", "verbatim"], default="clean")
@@ -153,11 +178,9 @@ def main():
 
     app_dir = get_app_dir()
     model_path = os.path.join(app_dir, MODEL_FILENAME)
-    if not os.path.isfile(model_path):
-        sys.exit(
-            f"Model file not found: {model_path}\n"
-            f"Place {MODEL_FILENAME} in the same folder as the app."
-        )
+    ensure_model_exists(model_path)
+
+    import transcribe_cpp
 
     writer = TranscriptWriter(app_dir)
 
@@ -320,4 +343,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except SystemExit:
+        raise
+    except Exception:
+        traceback.print_exc()
+        pause_if_frozen()
+        sys.exit(1)

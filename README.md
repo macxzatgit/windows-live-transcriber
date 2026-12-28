@@ -19,6 +19,7 @@ The app captures your default output device via **WASAPI loopback**, streams it 
 | `start_clean_transcript.bat` | One-click launcher: clean mode |
 | `start_verbatim_transcript.bat` | One-click launcher: verbatim mode |
 | `start_timestamps_transcript.bat` | One-click launcher: clean mode + word-level timestamps |
+| `build-exes.ps1` | Builds both EXE variants and places the model beside each output |
 | `tests/test_live_transcriber.py` | Unit tests (no model/GPU/audio device required) |
 | `CHANGELOG.md` | Change history |
 | `activate-venv.txt` | The venv activation command (`.\.venv\Scripts\Activate.ps1`) |
@@ -113,9 +114,18 @@ The app can be packaged into a Windows executable with [PyInstaller](https://pyi
 | `WindowsLiveTranscriber-onefile.spec` | `dist\WindowsLiveTranscriber.exe` — a **single file** | Unpacks ~175 MB of dependencies to a temp folder on each launch, so startup takes a few seconds |
 | `WindowsLiveTranscriber.spec` | `dist\WindowsLiveTranscriber\` — EXE + `_internal` folder | Starts instantly; keep the folder together when copying |
 
-Both `dist\` builds are produced from the current `live_system_audio.py` and committed recipes.
+Both `dist\` builds are produced from the current `live_system_audio.py` and committed recipes, with the model placed beside each output by `build-exes.ps1` (a hardlink, so it costs no extra disk space). That means `dist\WindowsLiveTranscriber.exe` runs directly — no copying needed.
 
 ### Build
+
+```powershell
+# builds both EXEs and puts the model beside each output:
+.\build-exes.ps1
+```
+
+The script runs both PyInstaller recipes and hardlinks (or copies, if hardlinking fails) `cohere-transcribe-2.0-nano-Q8_0.gguf` next to `dist\WindowsLiveTranscriber.exe` and inside `dist\WindowsLiveTranscriber\`. It needs the model in the project root.
+
+Manual builds (do not forget to place the model next to the results):
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -132,11 +142,10 @@ Both specs carry an `excludes` list that strips the unrelated heavy packages tha
 
 ### Run the EXE
 
-1. Copy the EXE (and, for the folder build, its `_internal` folder) to any folder.
-2. Put `cohere-transcribe-2.0-nano-Q8_0.gguf` in the **same folder** as the EXE.
-3. Double-click the EXE, play audio, and press **Ctrl+C** to stop — the transcript is saved to `output\{timestamp}-transcript.txt` next to the EXE.
+1. Double-click `dist\WindowsLiveTranscriber.exe` (the model is already beside it), or copy the EXE and `cohere-transcribe-2.0-nano-Q8_0.gguf` together to any folder.
+2. Play audio on your PC and press **Ctrl+C** to stop — the transcript is saved to `output\{timestamp}-transcript.txt` next to the EXE.
 
-The EXE resolves the model and `output/` relative to its own folder, so the whole thing is portable.
+The EXE resolves the model and `output/` relative to its own folder, so the whole thing is portable. If the model is missing or the app hits an error, a double-clicked EXE now shows the message and waits for **Enter** instead of closing the window immediately.
 
 ## Configuration
 
