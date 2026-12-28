@@ -4,9 +4,14 @@
 # Large model files (do not commit)
 *.gguf
 
-# Generated output
+# Generated output (live transcript + auto-saved timestamped transcripts)
 transcript.txt
+output/
 
 # Python bytecode
 __pycache__/
 *.pyc
+
+# PyInstaller build artifacts (the .spec build recipe IS kept; outputs are not)
+build/
+dist/
