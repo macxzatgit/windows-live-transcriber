@@ -2,7 +2,7 @@
 
 Real-time speech-to-text for **system audio** on Windows. Everything your PC plays — videos, music, calls, game audio — is transcribed live by a local AI model. No cloud, no API keys, no microphone needed.
 
-The app captures your default output device via **WASAPI loopback**, streams it through **Cohere Transcribe 2.0 Nano** (a 450M-parameter open ASR model, Apache 2.0) running on the GPU through [transcribe-cpp](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf), prints the transcript live in the console, appends it to `transcript.txt`, and on a clean exit saves a timestamped copy to `output/`.
+The app captures your default output device via **WASAPI loopback**, streams it through **Cohere Transcribe 2.0 Nano** (a 450M-parameter open ASR model, Apache 2.0) running on the GPU through [transcribe-cpp](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf), prints the transcript live in the console, appends it to `transcript.txt`, and auto-saves a timestamped copy to `output/` as each line is committed.
 
 ## How it works
 
@@ -10,18 +10,20 @@ The app captures your default output device via **WASAPI loopback**, streams it 
 
 1. Captures the default output device (WASAPI loopback) and resamples to 16 kHz mono.
 2. Runs the model over an 8-second sliding window (1.5 s step), skipping silence.
-3. Prints each committed line live and appends it to `transcript.txt`.
-4. On **Ctrl+C**, saves the whole transcript to `output/{timestamp}-transcript.txt`.
+3. Prints each committed line live and writes it immediately to both `transcript.txt` and `output/{timestamp}-transcript.txt` (created on the first committed line, so empty runs create no file).
+4. On **Ctrl+C** (or **Ctrl+Break**), transcribes the remaining buffered audio and exits cleanly. Because every line is written through as it appears, closing the console window with ✕ or a crash never loses text that was already committed.
 
 | File | Role |
 |---|---|
-| `live_system_audio.py` | The app — capture, transcribe, live print, `transcript.txt`, auto-save on exit |
+| `live_system_audio.py` | The app — capture, transcribe, live print, `transcript.txt`, write-through auto-save |
 | `start_clean_transcript.bat` | One-click launcher: clean mode |
 | `start_verbatim_transcript.bat` | One-click launcher: verbatim mode |
 | `start_timestamps_transcript.bat` | One-click launcher: clean mode + word-level timestamps |
+| `tests/test_live_transcriber.py` | Unit tests (no model/GPU/audio device required) |
+| `CHANGELOG.md` | Change history |
 | `activate-venv.txt` | The venv activation command (`.\.venv\Scripts\Activate.ps1`) |
 | `cohere-transcribe-2.0-nano-Q8_0.gguf` | The ASR model (~0.5 GB — **not committed**, see Setup) |
-| `output/` | Auto-saved timestamped transcripts (created on exit — **not committed**) |
+| `output/` | Auto-saved timestamped transcripts (created on the first committed line — **not committed**) |
 
 ## Requirements
 
@@ -61,9 +63,9 @@ Play any audio on your PC, then double-click one of the launchers:
 | `start_verbatim_transcript.bat` | Verbatim transcript (keeps everything) |
 | `start_timestamps_transcript.bat` | Clean transcript with word-level timestamps |
 
-New lines appear in the console window and are appended to `transcript.txt`. Press **Ctrl+C** in the console window to stop — the app shuts down and saves the transcript to `output/{timestamp}-transcript.txt`.
+New lines appear in the console window and are written immediately to `transcript.txt` and `output/{timestamp}-transcript.txt`. Press **Ctrl+C** in the console window to stop — the app transcribes whatever is still buffered, releases the audio device and model, and exits.
 
-> **Note:** the timestamped copy is only written on a clean **Ctrl+C** exit. Closing the console window with the ✕ button kills the process without saving (the live `transcript.txt` still has the run's text, but no `output/` copy is made). Stop with Ctrl+C.
+> **Note:** the timestamped copy is saved line-by-line while the app runs, so closing the console window with the ✕ button (or a crash) keeps everything already committed. **Ctrl+C** is still the recommended stop: it also transcribes the final few seconds of buffered audio, whereas ✕ kills the process immediately and skips that tail.
 
 ### Manual / CLI use
 
@@ -77,9 +79,17 @@ python live_system_audio.py --timestamps       # word-level timestamps
 
 Flags: `--style clean|verbatim` (default `clean`) and `--timestamps` (word-level timing). The two flags combine.
 
+### Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The unit tests cover the transcript writer/auto-save paths, formatting, buffer helpers and app-path resolution. They do not load the model, touch the GPU, or open an audio device.
+
 ## Output
 
-`transcript.txt` is truncated when a run starts, then one line is appended per transcribed audio window:
+`transcript.txt` is truncated when a run starts, then one line is appended per transcribed audio window (and written to the timestamped copy in `output/` at the same time):
 
 ```
 Accurate open model on the main speech to text.
@@ -92,7 +102,7 @@ With `--timestamps`, each line carries word-level timing:
 [00:03.20 -> 00:03.65] hello [00:03.65 -> 00:04.10] world
 ```
 
-On a clean exit (Ctrl+C), the full transcript is copied to `output/{timestamp}-transcript.txt`, e.g. `output/2025-12-28_14-30-05-transcript.txt`. Empty runs are not saved.
+The auto-saved copy is named after the run's **start** time, e.g. `output/2025-12-28_14-30-05-transcript.txt`. It is created on the first committed line — a run that transcribes nothing creates no `output/` file. If a run starts in the same second as an existing file, a `-2`, `-3`, … suffix is added so older transcripts are never overwritten.
 
 ## Standalone EXE (no Python needed)
 
@@ -100,8 +110,10 @@ The app can be packaged into a Windows executable with [PyInstaller](https://pyi
 
 | Recipe | Output | Trade-off |
 |---|---|---|
-| `WindowsLiveTranscriber-onefile.spec` | `dist\WindowsLiveTranscriber.exe` — a **single file** | Unpacks ~175 MB to a temp folder on each launch, so startup takes a few seconds |
+| `WindowsLiveTranscriber-onefile.spec` | `dist\WindowsLiveTranscriber.exe` — a **single file** | Unpacks ~175 MB of dependencies to a temp folder on each launch, so startup takes a few seconds |
 | `WindowsLiveTranscriber.spec` | `dist\WindowsLiveTranscriber\` — EXE + `_internal` folder | Starts instantly; keep the folder together when copying |
+
+Both `dist\` builds are produced from the current `live_system_audio.py` and committed recipes.
 
 ### Build
 
@@ -116,7 +128,7 @@ pyinstaller --noconfirm WindowsLiveTranscriber-onefile.spec
 pyinstaller --noconfirm WindowsLiveTranscriber.spec
 ```
 
-Both specs carry an `excludes` list that strips the unrelated heavy packages that happen to live in the dev venv (`torch`, `transformers`, `librosa`, `numba`, …) — the app only needs `numpy`, `scipy`, `pyaudiowpatch` and `transcribe_cpp`. This keeps the bundle at ~175 MB instead of ~870 MB. If the venv's extra packages change, keep the two `excludes` lists in sync.
+Both specs carry an `excludes` list that strips the unrelated heavy packages that happen to live in the dev venv (`torch`, `transformers`, `librosa`, `numba`, …) — the app only needs `numpy`, `scipy`, `pyaudiowpatch`, `transcribe_cpp` and `transcribe_cpp_native`. This keeps the folder bundle at ~175 MB instead of ~870 MB. If the venv's extra packages change, keep the two `excludes` lists in sync.
 
 ### Run the EXE
 
@@ -135,6 +147,7 @@ Tunables live at the top of `live_system_audio.py`:
 | `WINDOW_SECONDS` | 8.0 | Audio window fed to the model |
 | `STEP_SECONDS` | 1.5 | How often a window is committed |
 | `SILENCE_RMS` | 0.003 | RMS below which audio counts as silence and is skipped |
+| `MIN_FLUSH_SECONDS` | 1.0 | Shortest remaining tail transcribed on Ctrl+C |
 | `TARGET_SR` | 16000 | Resample rate — keep at 16 kHz (what the model expects) |
 
 Other notes:
@@ -147,7 +160,7 @@ Other notes:
 
 - Captures **what the PC plays** (system-audio loopback), not the microphone.
 - `transcript.txt` is overwritten at the start of every run; the timestamped `output/` copies accumulate.
-- The model file, `.venv/`, `output/`, `transcript.txt` and the PyInstaller `build/`/`dist/` outputs are gitignored — they're large and machine-specific, so clone, run Setup, and you're ready.
+- The model file, `.venv/`, `output/`, `transcript.txt`, `archived/` and the PyInstaller `build/`/`dist/` outputs are gitignored — they're large or machine-specific, so clone, run Setup, and you're ready.
 - Model license: Apache 2.0 (Cohere).
 
 ## Support

@@ -7,6 +7,10 @@
 # Generated output (live transcript + auto-saved timestamped transcripts)
 transcript.txt
 output/
+archived/
+
+# Scratch folders used by the test suite (cleaned up after each test)
+tests/_scratch/
 
 # Python bytecode
 __pycache__/
